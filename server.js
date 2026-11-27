@@ -7,6 +7,7 @@ import { q, ensureSchema, seedIfEmpty } from './db.js';
 import { enrichDoi, searchPapers } from './scholar.js';
 import { toBibtex, toRis } from './cite.js';
 import { hitsIn } from './textsearch.js';
+import { mountVendor, precompress, reshikiVersion } from './vendor.js';
 
 const app = express();
 // فشرده‌سازی پاسخ‌ها: فهرست مقالات با چکیده‌ها صدها کیلوبایت می‌شود و روی
@@ -21,6 +22,10 @@ app.use(express.static(join(__dirname, 'public'), {
   setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
 }));
 
+// ReShiki (رسم و تبدیل ساختار شیمیایی) باید از همین دامنه بیاید، وگرنه مرورگر
+// Worker‌هایش را اجرا نمی‌کند
+mountVendor(app);
+
 
 
 // پاسخ‌های API هیچ‌وقت کش نشوند، وگرنه بعد از تغییر، نسخهٔ قدیمی دیده می‌شود
@@ -32,7 +37,7 @@ app.use('/api', (_req, res, next) => {
 // ───────── وضعیت
 app.get('/api/health', async (_req, res) => {
   const n = await q('SELECT count(*)::int AS n FROM papers');
-  res.json({ ok: true, papers: n.rows[0].n });
+  res.json({ ok: true, papers: n.rows[0].n, reshiki: reshikiVersion() });
 });
 
 // ───────── قالب‌ها
@@ -529,5 +534,9 @@ app.use((err, _req, res, _next) => {
 const port = process.env.PORT || 3000;
 ensureSchema()
   .then(seedIfEmpty)
-  .then(() => app.listen(port, () => console.log('listening on ' + port)))
+  .then(() => app.listen(port, () => {
+    console.log('listening on ' + port);
+    // فشرده‌سازی wasm بعد از بالا آمدن، تا سلامت سرویس را عقب نیندازد
+    precompress().catch((e) => console.warn('precompress: ' + e.message));
+  }))
   .catch((e) => { console.error('startup failed', e); process.exit(1); });

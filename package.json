@@ -12,8 +12,10 @@
     "seed": "node seed.js"
   },
   "dependencies": {
+    "@ameyanagi/reshiki": "^0.17.1",
+    "@ameyanagi/reshiki-headless": "^0.17.1",
+    "compression": "1.7.5",
     "express": "4.21.2",
-    "pg": "8.13.1",
-    "compression": "1.7.5"
+    "pg": "8.13.1"
   }
 }
