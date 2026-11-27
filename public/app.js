@@ -1,5 +1,5 @@
-import { recommend as oaRecommend, citedBy as oaCitedBy } from '/openalex.js?v=26';
-import { bestSummary, summarize, keywords as kwOf } from '/summarize.js?v=26';
+import { recommend as oaRecommend, citedBy as oaCitedBy } from '/openalex.js?v=27';
+import { bestSummary, summarize, keywords as kwOf } from '/summarize.js?v=27';
 
 /** برچسب فارسی وضعیت‌هایی که Crossref گزارش می‌کند (بازپس‌گیری، اصلاحیه و …). */
 const FLAG_FA = {
@@ -318,7 +318,7 @@ async function uploadText(id, text, it) {
 async function pullFigures(it, btn) {
   btn.disabled = true;
   try {
-    const { extractFigures } = await import('/figures.js?v=26');
+    const { extractFigures } = await import('/figures.js?v=27');
     const figs = await extractFigures(await it.file.arrayBuffer(), {
       onProgress: (n, total) => { btn.textContent = 'صفحهٔ ' + fa(n) + ' از ' + fa(total) + '…'; },
     });
@@ -355,7 +355,7 @@ function figureGallery(it) {
 async function uploadFigures(id, it) {
   const picks = (it.figs || []).filter((f) => f.pick);
   if (!picks.length) return;
-  const { toCompact } = await import('/figures.js?v=26');
+  const { toCompact } = await import('/figures.js?v=27');
   let done = 0;
   for (const f of picks) {
     try {
@@ -403,7 +403,7 @@ async function addFiles(files) {
       let { text, pages } = await textFromFile(file);
 
       // PDF اسکنی متن ندارد؛ با OCR داخل همین مرورگر می‌خوانیمش
-      const { looksScanned, ocrPdf } = await import('/ocr.js?v=26');
+      const { looksScanned, ocrPdf } = await import('/ocr.js?v=27');
       if (/\.pdf$/i.test(file.name) && looksScanned(text, pages)) {
         it.ocr = 'اسکن تصویری — OCR لازم است';
         renderQueue();
@@ -499,7 +499,7 @@ $('#impIn').onchange = async (e) => {
   IMPORTED = [];
   const kinds = [];
   try {
-    const imp = await import('/import.js?v=26');
+    const imp = await import('/import.js?v=27');
     for (const f of files) {
       try {
         const { kind, records } = await imp.parseFile(f);
@@ -725,7 +725,7 @@ async function runSearch(reset = true) {
   $('#sState').textContent = 'در حال پرسیدن از ' + fa(pickedSources.size) + ' پایگاه…';
   $('#sMore').hidden = true;
   try {
-    const { searchAll } = await import('/sources.js?v=26');
+    const { searchAll } = await import('/sources.js?v=27');
 
     // در حالت دقیق، نام ترکیب را اول به مترادف‌هایش گسترش می‌دهیم: مقالات
     // معمولاً نام رایج را می‌نویسند، نه املایی که کاربر تایپ کرده
@@ -738,7 +738,7 @@ async function runSearch(reset = true) {
         FORCED_NAMES = null;
       } else {
         $('#sState').textContent = 'بررسی نام ترکیب در PubChem…';
-        const { expandChemicalName } = await import('/phrase.js?v=26');
+        const { expandChemicalName } = await import('/phrase.js?v=27');
         chem = await expandChemicalName(qv);
         names = chem.names;
       }
@@ -757,7 +757,7 @@ async function runSearch(reset = true) {
     // واژه‌های الزامی: مقاله‌ای که همهٔ آنها را نداشته باشد کنار می‌رود
     const andTerms = splitTerms($('#sAnd').value);
     if (andTerms.length) {
-      const { keepOnlyExact } = await import('/phrase.js?v=26');
+      const { keepOnlyExact } = await import('/phrase.js?v=27');
       let pool = rows, missing = 0;
       for (const term of andTerms) {
         $('#sState').textContent = 'بررسی واژهٔ «' + term + '» در ' + fa(pool.length) + ' نتیجه…';
@@ -779,7 +779,7 @@ async function runSearch(reset = true) {
     }
     if (exactOnly) {
       // پایگاه‌ها عبارت را می‌شکنند، پس درستی را خودمان می‌سنجیم
-      const { keepOnlyExact } = await import('/phrase.js?v=26');
+      const { keepOnlyExact } = await import('/phrase.js?v=27');
       $('#sState').textContent = 'بررسی عبارت دقیق در ' + fa(rows.length) + ' نتیجه…';
       const res = await keepOnlyExact(rows, names, {
         fullText: readFullText,
@@ -1028,7 +1028,7 @@ async function bootSketcher() {
   const st = $('#dwState');
   st.textContent = 'در حال بار کردن ویرایشگر ساختار…';
   try {
-    const { sketcher } = await import('/sketch.js?v=26');
+    const { sketcher } = await import('/sketch.js?v=27');
     JSME_APPLET = await sketcher('jsme', { height: '360px' });
     st.textContent = 'ساختار را بکشید و «شناسایی کن» را بزنید.';
   } catch (e) {
@@ -1036,13 +1036,71 @@ async function bootSketcher() {
   }
 }
 
-$('#dwFromSketch').onclick = () => {
-  if (!JSME_APPLET) { $('#dwState').textContent = 'ویرایشگر هنوز آماده نیست'; return; }
+/* ───── دو ویرایشگر: ساده روی گوشی، حرفه‌ای روی دسکتاپ */
+
+let ENGINE = 'jsme';        // کدام ویرایشگر جلوی چشم است
+let RESHIKI_EDITOR = null;  // نمونهٔ ادیتور ReShiki، وقتی بار شد
+
+/**
+ * ReShiki همان برنامهٔ دسکتاپ است که داخل صفحه اجرا می‌شود: رسم واکنش،
+ * قالب‌های آماده، سبک نشر (JACS/ACS)، نام‌گذاری آفلاین و خروجی SVG/PDF.
+ * ولی ۱۲ مگابایت است و حداقل ۱۰۴۰×۶۸۰ پیکسل می‌خواهد، پس خودکار بار نمی‌شود
+ * و روی گوشی اصلاً پیشنهاد نمی‌شود.
+ */
+async function showReshikiEditor() {
+  const note = $('#dwEngineNote'), st = $('#dwState');
+  const R = await import('/reshiki.js?v=27');
+  if (!R.editorFits()) {
+    note.textContent = 'صفحهٔ این دستگاه برای ادیتور حرفه‌ای کوچک است (حداقل ۱۰۴۰×۶۸۰).';
+    return;
+  }
+  $('#jsme').hidden = true;
+  $('#reshiki').hidden = false;
+  $('#dwUseJsme').setAttribute('aria-pressed', 'false');
+  $('#dwUseReshiki').setAttribute('aria-pressed', 'true');
+  ENGINE = 'reshiki';
+
+  if (RESHIKI_EDITOR) return;
+  note.textContent = 'بار اول حدود ۱۲ مگابایت دانلود می‌شود؛ بعد از آن در حافظهٔ مرورگر می‌ماند.';
   try {
-    const s = JSME_APPLET.smiles();
+    RESHIKI_EDITOR = await R.mountEditor($('#reshiki'), {
+      data: $('#dwSmiles').value.trim() || undefined,
+      format: 'smiles',
+    });
+    note.textContent = 'ReShiki آماده است.';
+    st.textContent = 'بکشید، بعد «از روی نقاشی» را بزنید. Import → Name هم اسم شیمیایی را آفلاین می‌خواند.';
+  } catch (e) {
+    note.textContent = e.message;
+    showJsmeEditor();
+  }
+}
+
+function showJsmeEditor() {
+  $('#reshiki').hidden = true;
+  $('#jsme').hidden = false;
+  $('#dwUseReshiki').setAttribute('aria-pressed', 'false');
+  $('#dwUseJsme').setAttribute('aria-pressed', 'true');
+  ENGINE = 'jsme';
+  bootSketcher();
+}
+
+$('#dwUseReshiki').onclick = () => showReshikiEditor();
+$('#dwUseJsme').onclick = () => showJsmeEditor();
+
+/** SMILES را از هر ویرایشگری که جلوی چشم است می‌خواند. */
+async function smilesFromEditor() {
+  if (ENGINE === 'reshiki' && RESHIKI_EDITOR) return (await RESHIKI_EDITOR.save('smiles')).trim();
+  if (JSME_APPLET) return (JSME_APPLET.smiles() || '').trim();
+  return '';
+}
+
+$('#dwFromSketch').onclick = async () => {
+  try {
+    const s = await smilesFromEditor();
     if (!s) { $('#dwState').textContent = 'چیزی کشیده نشده'; return; }
     $('#dwSmiles').value = s;
     $('#dwState').textContent = 'SMILES از نقاشی خوانده شد.';
+    identifyDrawn();
   } catch (e) { $('#dwState').textContent = 'خواندن نقاشی نشد: ' + e.message; }
 };
 
@@ -1056,13 +1114,16 @@ async function identifyDrawn() {
   const st = $('#dwState'), card = $('#dwCard'), papers = $('#dwPapers');
   // اگر چیزی در کادر نیست ولی نقاشی هست، از نقاشی بخوان
   let smiles = $('#dwSmiles').value.trim();
-  if (!smiles && JSME_APPLET) { try { smiles = JSME_APPLET.smiles() || ''; $('#dwSmiles').value = smiles; } catch { /* */ } }
+  if (!smiles) { try { smiles = await smilesFromEditor(); $('#dwSmiles').value = smiles; } catch { /* */ } }
   if (!smiles) { st.textContent = 'اول ساختاری بکشید یا SMILES بدهید'; return; }
 
-  st.textContent = 'در حال شناسایی در PubChem…';
   card.innerHTML = ''; papers.innerHTML = '';
+  // اول آنچه بی‌اینترنت و بی‌سقف از خودِ ساختار درمی‌آید؛ بعد سراغ PubChem
+  localStructureCard(smiles);
+
+  st.textContent = 'در حال شناسایی در PubChem…';
   try {
-    const sk = await import('/sketch.js?v=26');
+    const sk = await import('/sketch.js?v=27');
     const c = await sk.identify(smiles);
 
     if (!c.found) {
@@ -1078,6 +1139,119 @@ async function identifyDrawn() {
     card.appendChild(compoundCard(c));
     st.textContent = 'شناسایی شد — حالا می‌توانید در مقالات دنبالش بگردید.';
   } catch (e) { st.textContent = e.message; }
+}
+
+/* ───── آنچه بدون اینترنت از خودِ ساختار درمی‌آید (ReShiki، روی همین دستگاه) */
+
+/**
+ * یک فایل را برای دانلود می‌دهد.
+ * با download() پایین‌تر یکی نیست: آن BOM به اولِ متن می‌چسباند (برای CSV لازم
+ * است)، ولی اینجا خروجی می‌تواند PDF یا PNG باشد و یک بایتِ اضافه خرابش می‌کند.
+ */
+function downloadBytes(name, data, type) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/**
+ * برخلاف PubChem، این‌ها سقف درخواست ندارند، آفلاین کار می‌کنند، و برای
+ * ترکیبِ تازه‌ای که هنوز هیچ‌جا ثبت نشده هم جواب می‌دهند — یعنی دقیقاً
+ * همان حالتی که مولکول‌های پیشنهادی ما در آن‌اند.
+ */
+async function localStructureCard(smiles) {
+  const box = $('#dwLocal');
+  box.innerHTML = '';
+  const card = el('div', 'card');
+  card.appendChild(el('div', 'hint', 'محاسبهٔ روی دستگاه خودتان — بی‌اینترنت، بی‌سقف (ReShiki)'));
+  const wait = el('div', 'note', 'در حال محاسبه…');
+  card.appendChild(wait);
+  box.appendChild(card);
+
+  try {
+    const R = await import('/reshiki.js?v=27');
+    const d = await R.describe(smiles, 'smiles');
+    wait.remove();
+
+    const split = el('div', 'molRow');
+    const pic = el('div', 'mol');
+    pic.innerHTML = await R.svg(d.mol, 'mol');   // SVG، نه عکسِ کمحجمِ وب
+    split.appendChild(pic);
+
+    const dl = el('dl', 'kv grow');
+    // فرمول با رقم فارسی نوشته نمی‌شود: C15H11NO2 یک نماد شیمیایی است، نه عدد
+    dl.appendChild(el('dt', null, 'فرمول'));
+    dl.appendChild(el('dd', 'ltr', d.formula || '—'));
+    [['جرم مولکولی', d.mass], ['اتم سنگین', d.heavyAtoms], ['پیوند', d.bonds]]
+      .forEach(([k, v]) => { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v == null ? '—' : fa(v))); });
+    split.appendChild(dl);
+    card.appendChild(split);
+
+    card.appendChild(el('div', 'doi ltr', d.smiles));
+    card.appendChild(el('div', 'hint ltr', d.inchi));
+
+    const row = el('div', 'row');
+    for (const [label, fmt, mime, ext] of [
+      ['MOL', 'mol', 'chemical/x-mdl-molfile', 'mol'],
+      ['CDXML', 'cdxml', 'application/xml', 'cdxml'],
+      ['SVG', 'svg', 'image/svg+xml', 'svg'],
+      ['PDF', 'pdf', 'application/pdf', 'pdf'],
+    ]) {
+      const b = el('button', 'btn ghost sm', label);
+      b.onclick = async () => {
+        b.disabled = true;
+        try { downloadBytes('structure.' + ext, await R.toFormat(d.mol, fmt, 'mol'), mime); }
+        catch (e) { $('#dwState').textContent = 'خروجی ' + label + ' نشد: ' + e.message; }
+        finally { b.disabled = false; }
+      };
+      row.appendChild(b);
+    }
+
+    for (const nuc of ['13C', '1H']) {
+      const b = el('button', 'btn ghost sm', 'پیش‌بینی NMR ' + nuc);
+      b.onclick = async () => {
+        b.disabled = true; b.textContent = 'محاسبه…';
+        try { card.appendChild(nmrTable(await R.nmr(d.mol, nuc, 'mol'), nuc)); }
+        catch (e) { card.appendChild(el('div', 'note', 'پیش‌بینی نشد: ' + e.message)); }
+        finally { b.remove(); }
+      };
+      row.appendChild(b);
+    }
+    card.appendChild(row);
+  } catch (e) {
+    wait.textContent = 'موتور شیمی بار نشد: ' + e.message;
+  }
+}
+
+/** جدول شیفت‌های پیش‌بینی‌شده. ردیفِ بی‌داده هم می‌ماند، تا معلوم باشد کجا ساکت است. */
+function nmrTable(p, nuc) {
+  const d = el('details');
+  d.open = true;
+  const known = p.rows.filter((r) => r.ppm != null).length;
+  d.appendChild(el('summary', null,
+    `پیش‌بینی ${nuc === '13C' ? '¹³C' : '¹H'} — ${fa(known)} جایگاه از ${fa(p.rows.length)} دادهٔ مرجع داشت`));
+
+  const t = el('table', 'kvTable');
+  const head = el('tr');
+  ['اتم', 'شیفت (ppm)', 'انحراف معیار', 'بازه', 'مرجع'].forEach((h) => head.appendChild(el('th', null, h)));
+  t.appendChild(head);
+  for (const r of p.rows) {
+    const tr = el('tr');
+    const label = (nuc === '1H' && r.hydrogen_count ? `H روی C${r.atom} (${fa(r.hydrogen_count)}H)` : 'اتم ' + r.atom);
+    tr.appendChild(el('td', null, label));
+    tr.appendChild(el('td', null, r.ppm == null ? '—' : fa(r.ppm.toFixed(2))));
+    tr.appendChild(el('td', null, r.sd == null ? '—' : fa(r.sd.toFixed(2))));
+    tr.appendChild(el('td', null, r.min == null ? '—' : fa(r.min.toFixed(1)) + '–' + fa(r.max.toFixed(1))));
+    tr.appendChild(el('td', null, r.references == null ? '—' : fa(r.references)));
+    t.appendChild(tr);
+  }
+  d.appendChild(t);
+  // شرط‌ها و محدودیت‌ها را پنهان نمی‌کنیم: این عدد جای طیف واقعی را نمی‌گیرد
+  d.appendChild(el('div', 'hint', [p.conditions, p.limitations].filter(Boolean).join(' · ')));
+  d.appendChild(el('div', 'hint ltr', p.credit || ''));
+  return d;
 }
 
 function thumbGrid(list) {
@@ -1140,7 +1314,7 @@ function compoundCard(c) {
   bio.onclick = async () => {
     bio.disabled = true; bio.textContent = 'در حال خواندن…';
     try {
-      const cl = await import('/chembl.js?v=26');
+      const cl = await import('/chembl.js?v=27');
       const mol = await cl.findMolecule(c.smiles);
       const { rows } = await cl.activitiesOf(mol.id);
       bio.remove();
@@ -1213,7 +1387,7 @@ async function loadForTranslation(paper) {
   out.innerHTML = '';
   st.textContent = 'در حال خواندن متن مقاله…';
   try {
-    const { sections } = await import('/translate.js?v=26');
+    const { sections } = await import('/translate.js?v=27');
     let full = '';
     try { full = (await api('/api/papers/' + paper.id + '/text')).raw_text || ''; } catch { /* ندارد */ }
     TR.paper = paper;
@@ -1230,7 +1404,7 @@ async function loadForTranslation(paper) {
     if (paper.doi) c.appendChild(el('div', 'doi', paper.doi));
 
     const bar = el('div', 'row');
-    const engines = await (await import('/translate.js?v=26')).availableEngines();
+    const engines = await (await import('/translate.js?v=27')).availableEngines();
     const sel = document.createElement('select');
     engines.forEach((en) => {
       const o = el('option', null, en.label + ' — ' + en.note);
@@ -1278,7 +1452,7 @@ function sectionCard(block) {
   go.onclick = async () => {
     go.disabled = true;
     try {
-      const { translate } = await import('/translate.js?v=26');
+      const { translate } = await import('/translate.js?v=27');
       const res = await translate(block.text, {
         engine: TR.engine,
         onProgress: (done, total, msg) => {
@@ -1318,7 +1492,7 @@ async function searchInFiles() {
   out.innerHTML = '';
   try {
     // نام ترکیب را به مترادف‌هایش گسترش می‌دهیم: فایل ممکن است املای دیگری داشته باشد
-    const { expandChemicalName } = await import('/phrase.js?v=26');
+    const { expandChemicalName } = await import('/phrase.js?v=27');
     const groups = [];
     let synNote = '';
     for (const t of terms) {
@@ -1400,7 +1574,7 @@ async function buildMatrix() {
   st.textContent = 'در حال ساختن…';
   wrap.innerHTML = '';
   try {
-    const ex = await import('/extract.js?v=26');
+    const ex = await import('/extract.js?v=27');
     const p = new URLSearchParams();
     if ($('#mxQ').value.trim()) p.set('search', $('#mxQ').value.trim());
     const rows = await api('/api/papers?' + p);
@@ -1517,7 +1691,7 @@ async function pcLookup(qv) {
   st.textContent = 'در حال خواندن از PubChem…';
   w.innerHTML = '';
   try {
-    const pc = await import('/pubchem.js?v=26');
+    const pc = await import('/pubchem.js?v=27');
     const c = await pc.lookup(qv);
     const card = el('div', 'card found');
 
@@ -1668,7 +1842,7 @@ $('#clGo').onclick = async () => {
   st.textContent = 'در حال خواندن از ChEMBL…';
   out.innerHTML = '';
   try {
-    const cl = await import('/chembl.js?v=26');
+    const cl = await import('/chembl.js?v=27');
     const mol = await cl.findMolecule($('#clQ').value);
     const { total, rows } = await cl.activitiesOf(mol.id);
 
@@ -1707,7 +1881,7 @@ $('#clTGo').onclick = async () => {
   st.textContent = 'در حال یافتن هدف…';
   out.innerHTML = ''; picks.innerHTML = '';
   try {
-    const cl = await import('/chembl.js?v=26');
+    const cl = await import('/chembl.js?v=27');
     const targets = await cl.findTargets($('#clT').value);
     if (!targets.length) { st.textContent = 'هدفی با این نام پیدا نشد'; return; }
 

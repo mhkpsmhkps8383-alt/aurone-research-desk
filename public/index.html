@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="/style.css?v=26">
+<link rel="stylesheet" href="/style.css?v=27">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 </head>
@@ -331,7 +331,14 @@
   <p class="lede">ساختار را بکشید؛ می‌گوید چه ترکیبی است، خواصش را می‌آورد، و بر اساس همان نام در مقالات می‌گردد. اگر رسم روی گوشی سخت است، SMILES را بچسبانید.</p>
 
   <div class="panel glow">
+    <div class="row" id="dwEngines" style="margin-bottom:10px;gap:6px;flex-wrap:wrap;align-items:center">
+      <span class="hint">ویرایشگر:</span>
+      <button class="chip sm" id="dwUseJsme" aria-pressed="true">ساده (JSME)</button>
+      <button class="chip sm" id="dwUseReshiki" aria-pressed="false">حرفه‌ای (ReShiki)</button>
+      <span class="hint" id="dwEngineNote"></span>
+    </div>
     <div id="jsme" class="sketchBox"></div>
+    <div id="reshiki" class="sketchBox" hidden style="height:700px"></div>
     <div class="row" style="margin-top:12px">
       <label class="fld grow">SMILES
         <input id="dwSmiles" class="ltr" placeholder="یا مستقیم اینجا بچسبانید: O=C1c2ccccc2OC1=Cc1ccc(O)c(O)c1">
@@ -350,6 +357,7 @@
     <span class="hint" id="dwState"></span>
   </div>
 
+  <div id="dwLocal"></div>
   <div id="dwCard"></div>
   <div id="dwPapers" class="stack"></div>
 </section>
@@ -530,7 +538,7 @@ dose | دوز | مقدار و مسیر تجویز"></textarea>
   دستیار هوشمند · دیتابیس روی Neon · کتابخانهٔ پایه: ۵۹ مقالهٔ گردآوری‌شده
 </footer>
 
-<script type="module" src="/app.js?v=26"></script>
+<script type="module" src="/app.js?v=27"></script>
 <script>
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

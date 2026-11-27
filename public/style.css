@@ -258,6 +258,14 @@ footer{color:var(--ink-3);font-size:12.5px;border-top:1px solid var(--edge);
 .mol{width:200px;height:200px;border-radius:14px;background:#fff;padding:6px;
   border:1px solid var(--edge);flex:0 0 auto}
 .molRow .kv{flex:1 1 260px;margin:0}
+/* ساختاری که خودمان کشیده‌ایم SVG است، نه عکس: باید قاب را پر کند */
+.mol svg{width:100%;height:100%;display:block}
+
+/* جدول شیفت‌های NMR */
+.kvTable{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;direction:rtl}
+.kvTable th,.kvTable td{padding:5px 8px;text-align:start;border-bottom:1px solid var(--edge)}
+.kvTable th{color:var(--ink-3);font-weight:600;font-size:12px}
+.kvTable td:not(:first-child){font-variant-numeric:tabular-nums}
 .simGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));
   gap:10px;margin-top:14px}
 .simCell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;
